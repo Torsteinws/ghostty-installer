@@ -1,0 +1,54 @@
+# https://taskfile.dev
+
+version: "3"
+
+vars:
+    DATE:
+        sh: date +%Y-%m-%d
+    DOWNLOAD_DIR: "downloads/{{.DATE}}"
+    BUILD_DIR: "builds/{{.DATE}}"
+    SOURCE_FILE: "ghostty-source.tar.gz"
+    SOURCE_DIR: "{{.BUILD_DIR}}/ghostty-*-main+*"
+
+tasks:
+    clean:
+        desc: "Remove build cache and previous downloads"
+        cmds:
+            - rm -rf builds/*
+            - cmd: cp {{.DOWNLOAD_DIR}} tmp-dir
+              ignore_error: true
+            - rm -rf downloads/*
+            - cmd: cp tmp-dir {{.DOWNLOAD_DIR}}
+              ignore_error: true
+
+    download:
+        dir: "{{.DOWNLOAD_DIR}}"
+        cmds:
+            - wget https://github.com/ghostty-org/ghostty/releases/download/tip/ghostty-source.tar.gz
+        status:
+            - test -f {{.SOURCE_FILE}}
+
+    extract:
+        deps: [download]
+        cmds:
+            - mkdir --parents {{.BUILD_DIR}}
+            - cp "{{.DOWNLOAD_DIR}}/{{.SOURCE_FILE}}" {{.BUILD_DIR}}
+            - cd {{.BUILD_DIR}} && tar -xf {{.SOURCE_FILE}}
+        status:
+            - test -d {{.SOURCE_DIR}}
+
+    uninstall:
+        desc: "Uninstall ghostty"
+        cmds:
+            # Paths retrieved from https://github.com/ghostty-org/ghostty/discussions/9332
+            - rm -f $HOME/.local/bin/ghostty
+            - rm -rf $HOME/.local/include/ghostty
+            - rm -f $HOME/.local/lib/libghostty-vt.so.*
+            - rm -rf $HOME/.local/share/ghostty
+
+    install:
+        desc: "Install (or update to) ghostty nightly"
+        aliases: [reinstall, update]
+        deps: [extract, uninstall]
+        cmds:
+            - cd {{.SOURCE_DIR}} && zig build -p $HOME/.local -Doptimize=ReleaseFast
